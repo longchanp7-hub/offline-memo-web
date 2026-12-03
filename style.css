@@ -11,3 +11,7 @@
 #editor .attachment-row{display:flex;align-items:center;gap:8px}
 #editor .paper.android-paper #body{min-height:clamp(170px,39dvh,460px);resize:none}
 #editor .android-tools .settings{margin:0;justify-content:center}
+
+/* Match the Android new-note button; keep it reachable on empty and long lists. */
+#list{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+#list #new{position:fixed;z-index:2;right:max(calc((100vw - 1000px)/2 + 24px),calc(16px + env(safe-area-inset-right,0px)));bottom:calc(16px + env(safe-area-inset-bottom,0px));min-height:54px;margin:0;padding:9px 18px;border-radius:16px;box-shadow:0 2px 6px #18252230}
