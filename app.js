@@ -30,7 +30,13 @@ function redraw(){
 }
 new ResizeObserver(redraw).observe($("surface"));
 function setMode(next,toggle=false){
- $("settings").hidden=next!=="pen"||(!toggle||!$("settings").hidden);mode=next;
+ for(const [tool,panel] of [["pen","settings"],["erase","eraser-settings"]]) {
+  const el=$(panel);
+  el.hidden=next!==tool||!toggle||(mode===tool&&!el.hidden);
+  $(tool).setAttribute("aria-expanded",String(!el.hidden));
+  $(tool).setAttribute("aria-controls",panel);
+ }
+ mode=next;
  for(const id of ["type","pen","erase"]) $(id).setAttribute("aria-pressed",String(id===next));
  ink.classList.toggle("active",next!=="type");body.readOnly=next!=="type";
  if(next!=="type")document.activeElement.blur();
@@ -39,7 +45,7 @@ function toolbar(){ $("undo").disabled=step===0;$("redo").disabled=step===histor
 function addHistory(next){history.splice(step+1);history.push(next);if(history.length>70)history.shift();step=history.length-1;strokes=next;toolbar();redraw();changed();}
 function moveHistory(delta){if(step+delta<0||step+delta>=history.length)return;step+=delta;strokes=history[step];toolbar();redraw();changed();}
 function pos(e){const r=ink.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))];}
-ink.addEventListener("pointerdown",e=>{if(mode==="type"||current||e.button!==0)return;e.preventDefault();ink.setPointerCapture(e.pointerId);current={ptr:e.pointerId,erase:mode==="erase",color:$("color").value,width:mode==="erase"?Math.max(18,Number($("width").value)*3):Number($("width").value),points:[pos(e)]};redraw();});
+ink.addEventListener("pointerdown",e=>{if(mode==="type"||current||e.button!==0)return;e.preventDefault();ink.setPointerCapture(e.pointerId);current={ptr:e.pointerId,erase:mode==="erase",color:$("color").value,width:mode==="erase"?Number($("eraser-width").value):Number($("width").value),points:[pos(e)]};redraw();});
 ink.addEventListener("pointermove",e=>{if(current?.ptr!==e.pointerId)return;const events=e.getCoalescedEvents?.();for(const v of events?.length?events:[e])current.points.push(pos(v));redraw();});
 for (const event of ["pointerup","pointercancel","lostpointercapture"]) ink.addEventListener(event,e=>{if(current?.ptr!==e.pointerId)return;const s=current;current=null;delete s.ptr;addHistory([...strokes,s]);});
 function releaseURLs(){for(const url of urls)URL.revokeObjectURL(url);urls=[];}
@@ -60,7 +66,7 @@ $("new").onclick=()=>{if(ready)edit()};$("search").oninput=()=>{if(ready)renderL
 $("save").onclick=closeEditor;$("back").onclick=closeEditor;
 for(const event of ["visibilitychange","pagehide"]) addEventListener(event,()=>{if(note&&document.visibilityState==="hidden")void persist();},true);
 title.oninput=body.oninput=changed;
-$("type").onclick=()=>{setMode("type");body.focus();};$("pen").onclick=()=>setMode("pen",true);$("erase").onclick=()=>setMode("erase");
+$("type").onclick=()=>{setMode("type");body.focus();};$("pen").onclick=()=>setMode("pen",true);$("erase").onclick=()=>setMode("erase",true);
 $("undo").onclick=()=>moveHistory(-1);$("redo").onclick=()=>moveHistory(1);
 $("clear").onclick=()=>$("dialog").showModal();$("cancel").onclick=()=>$("dialog").close();$("confirm").onclick=()=>{$("dialog").close();addHistory([]);};
 $("attach").onclick=()=>$("files").click();

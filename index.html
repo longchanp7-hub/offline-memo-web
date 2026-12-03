@@ -3,7 +3,7 @@
 <section id="editor" hidden><header><button id="back" aria-label="一覧に戻る">‹ 一覧</button><span id="status" role="status"></span><button id="save" class="primary">✓ 保存</button></header>
 <div class="paper android-paper"><label class="sr" for="title">タイトル</label><input id="title" placeholder="タイトル（任意）" maxlength="200"><div id="surface"><label class="sr" for="body">本文</label><textarea id="body" placeholder="いま思ったことを…" rows="9"></textarea><canvas id="ink" aria-label="手書きエリア"></canvas></div><div id="attachments"></div></div>
 <div class="android-tools" role="group" aria-label="編集ツール">
-<div class="settings" id="settings" hidden><label>ペンの色 <input id="color" type="color" value="#202525"></label><label>太さ <input id="width" type="range" min="1" max="16" value="4"></label></div>
+<div class="settings" id="settings" hidden><label>ペンの色 <input id="color" type="color" value="#202525"></label><label>ペンの太さ <input id="width" type="range" min="1" max="16" value="4"></label></div><div class="settings" id="eraser-settings" hidden><label>消しゴムの太さ <input id="eraser-width" type="range" min="6" max="48" value="18"></label></div>
 <div class="one-row">
 <button id="attach" title="写真・PDFを追加" aria-label="写真・PDFを追加"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m8 12 6.7-6.7a3.1 3.1 0 0 1 4.4 4.4l-8.4 8.4a4.8 4.8 0 0 1-6.8-6.8l8-8"/><path d="m8 12-1.1 1.1a1.7 1.7 0 0 0 2.4 2.4l7.1-7.1"/></svg><span class="row-label">添付</span></button>
 <button id="type" class="tool" aria-label="本文" title="本文"><b>あ</b></button>
