@@ -15,3 +15,12 @@
 /* Match the Android new-note button; keep it reachable on empty and long lists. */
 #list{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 #list #new{position:fixed;z-index:2;right:max(calc((100vw - 1000px)/2 + 24px),calc(16px + env(safe-area-inset-right,0px)));bottom:calc(16px + env(safe-area-inset-bottom,0px));min-height:54px;margin:0;padding:9px 18px;border-radius:16px;box-shadow:0 2px 6px #18252230}
+
+/* Seven editing actions on one line, including on Fold cover screens. */
+#editor .one-row{display:grid;grid-template-columns:repeat(7,minmax(38px,1fr));gap:2px;overflow-x:auto}
+#editor .one-row button{display:flex;align-items:center;justify-content:center;gap:3px;width:100%;min-width:0;padding:0 2px;font-size:14px;font-weight:700;white-space:nowrap;}
+#editor .one-row button b{font-size:22px}
+#editor .one-row #clear{font-size:12px}
+#editor .one-row #attach svg{width:22px;height:22px}
+#editor .one-row .row-label{display:none}
+@media(min-width:480px){#editor .one-row .row-label{display:inline}#editor .one-row #clear{font-size:14px}}
