@@ -19,6 +19,7 @@
 /* Seven editing actions on one line, including on Fold cover screens. */
 #editor .one-row{display:grid;grid-template-columns:repeat(7,minmax(38px,1fr));gap:2px;overflow-x:auto}
 #editor .one-row button{display:flex;align-items:center;justify-content:center;gap:3px;width:100%;min-width:0;padding:0 2px;font-size:14px;font-weight:700;white-space:nowrap;}
+#editor .android-tools .one-row .tool{width:100%}
 #editor .one-row button b{font-size:22px}
 #editor .one-row #clear{font-size:12px}
 #editor .one-row #attach svg{width:22px;height:22px}
