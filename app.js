@@ -35,12 +35,11 @@ async function renderList(){
  const matches=all.sort((a,b)=>b.t-a.t).filter(n=>(!filterFlags||n.flagged===true)&&terms.every(x=>normalize(noteText(n)).includes(x)));
  const root=$("items");root.replaceChildren();
  for(const n of matches){
-  const wrap=document.createElement("div"),btn=document.createElement("button"),h=document.createElement("strong"),sub=document.createElement("span"),menu=document.createElement("button");
-  wrap.className="note-row";btn.className="row";menu.className="row-menu";menu.type=btn.type="button";
+  const btn=document.createElement("button"),h=document.createElement("strong"),sub=document.createElement("span");
+  btn.className="row";btn.type="button";btn.setAttribute("aria-haspopup","dialog");
   h.textContent=(n.flagged?"⚑ ":"")+(n.title.trim()||n.body.trim().split("\n")[0].slice(0,45)||n.labels?.[0]?.text.slice(0,45)||"タイトルなし");
   sub.textContent=new Date(n.t).toLocaleString("ja-JP")+(n.body?"　"+n.body.trim().slice(0,75):"");
-  menu.textContent="⋯";menu.setAttribute("aria-label","メモの操作");menu.onclick=()=>showNoteActions(n);
-  btn.append(h,sub);wireNotePress(btn,n);wrap.append(btn,menu);root.append(wrap);
+  btn.append(h,sub);wireNotePress(btn,n);root.append(btn);
  }
  if(!matches.length){const empty=document.createElement("p");empty.className="hint";empty.textContent=terms.length?"一致するメモはありません。":filterFlags?"フラグ付きのメモはありません。":"まだメモはありません。";root.append(empty);}
 }

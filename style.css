@@ -31,9 +31,7 @@
 
 #flag-only{margin-top:8px}
 #flag-only[aria-pressed=true],#place-text[aria-pressed=true]{background:#c7e5dc;border-color:#8fbeb0;color:#123e36}
-#items .note-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:5px;margin-top:8px}
-#items .row{margin:0;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
-#items .row-menu{font-size:22px;padding:0}
+#items .row{touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
 #note-actions h2,#note-deletion h2,#manual-copy h2{font-size:1.15rem;margin:0 0 10px}
 #note-actions .note-actions{display:grid;gap:3px;margin-bottom:8px}
 #note-actions .note-actions button{text-align:left;border:0}
