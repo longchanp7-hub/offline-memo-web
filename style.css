@@ -61,3 +61,9 @@
 #editor #eraser-settings .brush-preview{background:#f2f0eb;border:1.5px solid #37625b}
 #editor .brush-color{font-size:.82rem}
 @media(max-width:340px){#editor .brush-size{gap:4px;font-size:.75rem}}
+
+#editor .pen-colors{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+#editor .pen-swatch{display:grid;place-items:center;padding:0;min-height:44px}
+#editor .pen-swatch::before{content:"";display:block;width:20px;height:20px;border-radius:50%;border:1px solid #526762;background:var(--swatch)}
+#editor .pen-swatch[aria-pressed=true]{background:#e4f2ed;border-color:#115d52}
+#editor .pen-swatch[aria-pressed=true]::before{outline:2px solid #115d52;outline-offset:3px}

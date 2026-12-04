@@ -23,7 +23,16 @@ function refreshBrushSizes(){
   $(id+"-value").value=val+" px";
  }
 }
-for(const id of ["width","eraser-width","color"]) $(id).addEventListener("input",refreshBrushSizes);
+for(const id of ["width","eraser-width"]) $(id).addEventListener("input",refreshBrushSizes);
+const swatches=[...document.querySelectorAll(".pen-swatch")];
+for(const button of swatches){
+ button.style.setProperty("--swatch",button.dataset.penColor);
+ button.onclick=()=>{
+  $("color").value=button.dataset.penColor;
+  for(const option of swatches) option.setAttribute("aria-pressed",String(option===button));
+  refreshBrushSizes();
+ };
+}
 refreshBrushSizes();
 function normalize(s){return s.normalize("NFKC").toLocaleLowerCase("ja");}
 function noteText(n){return [n.title,n.body,...(n.labels||[]).map(x=>x.text)].filter(x=>x?.trim()).join("\n");}
