@@ -89,43 +89,50 @@ document.addEventListener("pointerdown",e=>{
 document.addEventListener("keydown",e=>{
  if(e.key==="Escape"&&!sizeMenu.hidden){e.preventDefault();closeTextSizes(true);refreshTextSize();}
 });
-const editorEl=$("editor"),toolsDock=editorEl.querySelector(".android-tools"),toolsSlot=editorEl.querySelector(".tools-slot");
-let dockFrame=0,keepFieldVisible=false;
-function syncDock(ensureField=false){
+const editorEl=$("editor"),paperScroll=$("paper-scroll"),toolsDock=editorEl.querySelector(".android-tools");
+let viewportFrame=0,keepFieldVisible=false,referenceHeight=0,referenceWidth=0,surfaceHeight=0;
+function editorGeometry(view,layoutHeight){
+ const width=Math.max(1,Math.min(1000,view.width)),height=Math.max(1,view.height);
+ return {left:view.x+(view.width-width)/2,top:view.y,width,height,
+  keyboard:Math.abs(view.scale-1)<.01&&layoutHeight-height>80};
+}
+function syncEditorViewport(ensureField=false){
  if(editorEl.hidden)return;
- const v=window.visualViewport,x=v?.offsetLeft??0,y=v?.offsetTop??0,w=v?.width??document.documentElement.clientWidth,h=v?.height??window.innerHeight;
- const inset=6,slot=toolsSlot.getBoundingClientRect();
- const width=Math.max(1,Math.min(slot.width,w-2*inset));
- const left=Math.max(x+inset,Math.min(slot.left,x+w-inset-width));
- toolsDock.style.left=left+"px";toolsDock.style.width=width+"px";toolsDock.style.right="auto";
- const height=toolsDock.getBoundingClientRect().height;
- const bottom=Math.max(inset,parseFloat(getComputedStyle(editorEl.parentElement).paddingBottom)||inset);
- const top=Math.max(y,y+h-bottom-height);
- toolsDock.style.top=top+"px";toolsDock.style.bottom="auto";
- // Reserve the same space in the document even while the toolbar is fixed.
- toolsSlot.style.setProperty("--dock-height",height+"px");
- // Extra scroll range lets a lower text label move above the keyboard and dock.
- // Do not change the paper height (stored drawing and text positions are relative to it).
- const occluded=Math.abs((v?.scale??1)-1)<.01?Math.max(0,document.documentElement.clientHeight-h):0;
- editorEl.style.marginBottom=occluded+"px";
- positionTextSizes();
+ const v=window.visualViewport,root=document.documentElement;
+ const g=editorGeometry({x:v?.offsetLeft??0,y:v?.offsetTop??0,width:v?.width??root.clientWidth,height:v?.height??window.innerHeight,scale:v?.scale??1},Math.max(root.clientHeight,window.innerHeight));
  const field=document.activeElement;
- if(ensureField&&(field===title||field===activeLabel)&&field?.isConnected){
-  const r=field.getBoundingClientRect(),delta=r.bottom-(top-8);
-  if(delta>1)window.scrollBy({top:Math.ceil(delta),behavior:"instant"});
+ const editing=field===title||field===body||field===activeLabel;
+ const widthChanged=Math.abs(g.width-referenceWidth)>24;
+ const keyboard=g.keyboard||(!widthChanged&&editing&&referenceHeight-g.height>80);
+ editorEl.style.left=g.left+"px";editorEl.style.top=g.top+"px";editorEl.style.width=g.width+"px";editorEl.style.height=g.height+"px";
+ editorEl.style.right="auto";editorEl.style.bottom="auto";editorEl.style.setProperty("--editor-height",g.height+"px");
+ // Keep the paper's coordinate system stable as the keyboard opens. On a
+ // genuinely different screen size, re-fit to the new available area.
+ if(!keyboard||widthChanged||!surfaceHeight){
+  referenceWidth=g.width;
+  if(!keyboard)referenceHeight=g.height;
+  surfaceHeight=Math.max(80,paperScroll.clientHeight-$("attachments").offsetHeight);
+  paperScroll.style.setProperty("--surface-height",surfaceHeight+"px");
  }
+ if(ensureField&&field===activeLabel&&field?.isConnected){
+  const clip=paperScroll.getBoundingClientRect(),r=field.getBoundingClientRect(),pad=6;
+  if(r.bottom>clip.bottom-pad)paperScroll.scrollTop+=Math.ceil(r.bottom-clip.bottom+pad);
+  else if(r.top<clip.top+pad)paperScroll.scrollTop-=Math.ceil(clip.top+pad-r.top);
+ }
+ positionTextSizes();
 }
-function scheduleDock(ensureField=false){
+function scheduleEditorViewport(ensureField=false){
  keepFieldVisible=keepFieldVisible||ensureField;
- if(dockFrame)return;
- dockFrame=requestAnimationFrame(()=>{dockFrame=0;const ensure=keepFieldVisible;keepFieldVisible=false;syncDock(ensure);});
+ if(viewportFrame)return;
+ viewportFrame=requestAnimationFrame(()=>{viewportFrame=0;const ensure=keepFieldVisible;keepFieldVisible=false;syncEditorViewport(ensure);});
 }
-window.addEventListener("resize",()=>scheduleDock(true));
-window.addEventListener("scroll",()=>scheduleDock());
-window.visualViewport?.addEventListener("resize",()=>scheduleDock(true));
-window.visualViewport?.addEventListener("scroll",()=>scheduleDock());
-editorEl.addEventListener("focusin",()=>scheduleDock(true));
-new ResizeObserver(()=>scheduleDock()).observe(toolsDock);
+window.addEventListener("resize",()=>scheduleEditorViewport(true));
+window.addEventListener("scroll",()=>scheduleEditorViewport());
+window.visualViewport?.addEventListener("resize",()=>scheduleEditorViewport(true));
+window.visualViewport?.addEventListener("scroll",()=>scheduleEditorViewport());
+editorEl.addEventListener("focusin",()=>scheduleEditorViewport(true));
+paperScroll.addEventListener("scroll",positionTextSizes,{passive:true});
+new ResizeObserver(()=>scheduleEditorViewport(true)).observe(toolsDock);
 refreshTextSize();
 const icons={pen:'<path d="m4 20 5-1L20 8l-4-4L5 15l-1 5Zm10-14 4 4"/>',erase:'<path d="m4 14 9-9a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-8 8H8l-4-4a1.4 1.4 0 0 1 0-2Zm4-4 8 8m-4 2h8"/>'};
 for(const id of Object.keys(icons)) $(id).innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+icons[id]+'</svg>';
@@ -292,7 +299,7 @@ function startLabel(label,offset=null){
  else textLayer.children[existing]?.remove();
  selectedLabel=label;closeTextSizes();refreshTextSize();
  for(const el of textLayer.children)el.classList.remove("selected");
- const input=document.createElement("input");input.type="text";input.className="paper-label-input";input.maxLength=200;input.value=label.text;input.setAttribute("aria-label","配置する文字");positionLabel(input,label);resizeLabelInput(input);
+ const input=document.createElement("input");input.type="text";input.autocomplete="off";input.className="paper-label-input";input.maxLength=200;input.value=label.text;input.setAttribute("aria-label","配置する文字");positionLabel(input,label);resizeLabelInput(input);
  activeLabel=input;
  input.oninput=()=>{label.text=input.value;resizeLabelInput(input);changed();};
  input.onblur=()=>finishLabel(input,label);
@@ -316,7 +323,7 @@ function releaseURLs(){for(const url of urls)URL.revokeObjectURL(url);urls=[];}
 function renderFiles(){releaseURLs();const a=$("attachments");a.replaceChildren();for(const file of note.files){const wrap=document.createElement("span"), link=document.createElement("a"),del=document.createElement("button");
  wrap.className="file"; const url=URL.createObjectURL(file.blob);urls.push(url);link.href=url;link.textContent="📎 "+file.name;link.target="_blank";link.rel="noopener noreferrer";del.type="button";del.textContent="×";del.setAttribute("aria-label",file.name+"を外す");del.onclick=()=>{note.files=note.files.filter(x=>x.id!==file.id);renderFiles();changed();};wrap.append(link,del);a.append(wrap);
 }}
-function edit(existing){note=existing||{id:crypto.randomUUID(),title:"",body:"",strokes:[],files:[]};revision=saved=0;title.value=note.title;body.value=note.body;labels=(note.labels||[]).map(l=>({...l}));strokes=note.strokes;history=[strokes];step=0;current=null;setMode("place-text");toolbar();renderFiles();showError("");$("status").textContent="";$("list").hidden=true;$("editor").hidden=false;syncDock();redraw();window.scrollTo(0,0);scheduleDock();}
+function edit(existing){note=existing||{id:crypto.randomUUID(),title:"",body:"",strokes:[],files:[]};revision=saved=0;title.value=note.title;body.value=note.body;labels=(note.labels||[]).map(l=>({...l}));strokes=note.strokes;history=[strokes];step=0;current=null;setMode("place-text");toolbar();renderFiles();showError("");$("status").textContent="";$("list").hidden=true;$("editor").hidden=false;referenceHeight=referenceWidth=surfaceHeight=0;paperScroll.style.removeProperty("--surface-height");paperScroll.scrollTop=0;window.scrollTo(0,0);syncEditorViewport();redraw();scheduleEditorViewport();}
 function changed(){revision++;$("status").textContent="保存中…";clearTimeout(timer);timer=setTimeout(()=>{void persist();},300);}
 function persist(){
  clearTimeout(timer);if(!note||revision===saved)return queue;

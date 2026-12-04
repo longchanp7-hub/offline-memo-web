@@ -125,6 +125,18 @@ body:has(#editor:not([hidden])) main{padding:6px clamp(6px,1.2vw,12px) max(6px,e
 #editor #text-size-options button{min-height:40px;width:100%;padding:0 2px;border:1px solid #e1e9e5;border-radius:5px;font-size:.95rem;font-variant-numeric:tabular-nums;touch-action:pan-y}
 #editor #text-size-options button[aria-pressed=true]{background:#c7e5dc;border-color:#115d52;color:#123e36}
 
-/* 0.5.4: keep the editing controls in the visible viewport, not in the paper scroll. */
-#editor .tools-slot{flex:0 0 var(--dock-height,40px);min-width:0}
-#editor .android-tools{position:fixed;z-index:10;left:6px;right:6px;bottom:max(6px,env(safe-area-inset-bottom,0px));margin:0}
+
+/* 0.5.5: a fixed editor shell; only the paper can scroll. */
+html:has(#editor:not([hidden])),body:has(#editor:not([hidden])){overflow:hidden;overscroll-behavior:none}
+body:has(#editor:not([hidden])){position:fixed;inset:0;width:100%}
+body:has(#editor:not([hidden])) main{padding:0}
+#editor{position:fixed;inset:0;min-height:0;width:100%;max-width:1000px;height:100dvh;padding:6px clamp(6px,1.2vw,12px) max(6px,env(safe-area-inset-bottom,0px));overflow:hidden;background:#f2f0eb}
+#editor header,#editor #title,#editor .android-tools{flex:0 0 auto}
+#editor .paper.android-paper{overflow:hidden}
+#editor #paper-scroll{display:flex;flex:1 1 0;min-height:0;min-width:0;flex-direction:column;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#editor #surface{flex:1 0 auto;min-height:var(--surface-height,0px)}
+#editor .paper.android-paper #body{min-height:0;resize:none}
+#editor #attachments{flex:0 0 auto}
+#editor .android-tools{position:relative;inset:auto;width:100%;max-height:48%;overflow:visible;z-index:10;margin:0}
+#editor #settings{max-height:calc(var(--editor-height,100dvh) * .35);overflow:auto;overscroll-behavior:contain}
+@media(max-height:400px){#editor header button{min-height:30px}#editor #title{min-height:28px;padding-block:4px}}
