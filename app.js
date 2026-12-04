@@ -89,10 +89,43 @@ document.addEventListener("pointerdown",e=>{
 document.addEventListener("keydown",e=>{
  if(e.key==="Escape"&&!sizeMenu.hidden){e.preventDefault();closeTextSizes(true);refreshTextSize();}
 });
-window.addEventListener("resize",positionTextSizes);
-window.addEventListener("scroll",positionTextSizes);
-window.visualViewport?.addEventListener("resize",positionTextSizes);
-window.visualViewport?.addEventListener("scroll",positionTextSizes);
+const editorEl=$("editor"),toolsDock=editorEl.querySelector(".android-tools"),toolsSlot=editorEl.querySelector(".tools-slot");
+let dockFrame=0,keepFieldVisible=false;
+function syncDock(ensureField=false){
+ if(editorEl.hidden)return;
+ const v=window.visualViewport,x=v?.offsetLeft??0,y=v?.offsetTop??0,w=v?.width??document.documentElement.clientWidth,h=v?.height??window.innerHeight;
+ const inset=6,slot=toolsSlot.getBoundingClientRect();
+ const width=Math.max(1,Math.min(slot.width,w-2*inset));
+ const left=Math.max(x+inset,Math.min(slot.left,x+w-inset-width));
+ toolsDock.style.left=left+"px";toolsDock.style.width=width+"px";toolsDock.style.right="auto";
+ const height=toolsDock.getBoundingClientRect().height;
+ const bottom=Math.max(inset,parseFloat(getComputedStyle(editorEl.parentElement).paddingBottom)||inset);
+ const top=Math.max(y,y+h-bottom-height);
+ toolsDock.style.top=top+"px";toolsDock.style.bottom="auto";
+ // Reserve the same space in the document even while the toolbar is fixed.
+ toolsSlot.style.setProperty("--dock-height",height+"px");
+ // Extra scroll range lets a lower text label move above the keyboard and dock.
+ // Do not change the paper height (stored drawing and text positions are relative to it).
+ const occluded=Math.abs((v?.scale??1)-1)<.01?Math.max(0,document.documentElement.clientHeight-h):0;
+ editorEl.style.marginBottom=occluded+"px";
+ positionTextSizes();
+ const field=document.activeElement;
+ if(ensureField&&(field===title||field===activeLabel)&&field?.isConnected){
+  const r=field.getBoundingClientRect(),delta=r.bottom-(top-8);
+  if(delta>1)window.scrollBy({top:Math.ceil(delta),behavior:"instant"});
+ }
+}
+function scheduleDock(ensureField=false){
+ keepFieldVisible=keepFieldVisible||ensureField;
+ if(dockFrame)return;
+ dockFrame=requestAnimationFrame(()=>{dockFrame=0;const ensure=keepFieldVisible;keepFieldVisible=false;syncDock(ensure);});
+}
+window.addEventListener("resize",()=>scheduleDock(true));
+window.addEventListener("scroll",()=>scheduleDock());
+window.visualViewport?.addEventListener("resize",()=>scheduleDock(true));
+window.visualViewport?.addEventListener("scroll",()=>scheduleDock());
+editorEl.addEventListener("focusin",()=>scheduleDock(true));
+new ResizeObserver(()=>scheduleDock()).observe(toolsDock);
 refreshTextSize();
 const icons={pen:'<path d="m4 20 5-1L20 8l-4-4L5 15l-1 5Zm10-14 4 4"/>',erase:'<path d="m4 14 9-9a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-8 8H8l-4-4a1.4 1.4 0 0 1 0-2Zm4-4 8 8m-4 2h8"/>'};
 for(const id of Object.keys(icons)) $(id).innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+icons[id]+'</svg>';
@@ -283,7 +316,7 @@ function releaseURLs(){for(const url of urls)URL.revokeObjectURL(url);urls=[];}
 function renderFiles(){releaseURLs();const a=$("attachments");a.replaceChildren();for(const file of note.files){const wrap=document.createElement("span"), link=document.createElement("a"),del=document.createElement("button");
  wrap.className="file"; const url=URL.createObjectURL(file.blob);urls.push(url);link.href=url;link.textContent="📎 "+file.name;link.target="_blank";link.rel="noopener noreferrer";del.type="button";del.textContent="×";del.setAttribute("aria-label",file.name+"を外す");del.onclick=()=>{note.files=note.files.filter(x=>x.id!==file.id);renderFiles();changed();};wrap.append(link,del);a.append(wrap);
 }}
-function edit(existing){note=existing||{id:crypto.randomUUID(),title:"",body:"",strokes:[],files:[]};revision=saved=0;title.value=note.title;body.value=note.body;labels=(note.labels||[]).map(l=>({...l}));strokes=note.strokes;history=[strokes];step=0;current=null;setMode("place-text");toolbar();renderFiles();showError("");$("status").textContent="";$("list").hidden=true;$("editor").hidden=false;redraw();window.scrollTo(0,0);}
+function edit(existing){note=existing||{id:crypto.randomUUID(),title:"",body:"",strokes:[],files:[]};revision=saved=0;title.value=note.title;body.value=note.body;labels=(note.labels||[]).map(l=>({...l}));strokes=note.strokes;history=[strokes];step=0;current=null;setMode("place-text");toolbar();renderFiles();showError("");$("status").textContent="";$("list").hidden=true;$("editor").hidden=false;syncDock();redraw();window.scrollTo(0,0);scheduleDock();}
 function changed(){revision++;$("status").textContent="保存中…";clearTimeout(timer);timer=setTimeout(()=>{void persist();},300);}
 function persist(){
  clearTimeout(timer);if(!note||revision===saved)return queue;
