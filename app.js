@@ -90,48 +90,57 @@ document.addEventListener("keydown",e=>{
  if(e.key==="Escape"&&!sizeMenu.hidden){e.preventDefault();closeTextSizes(true);refreshTextSize();}
 });
 const editorEl=$("editor"),paperScroll=$("paper-scroll"),toolsDock=editorEl.querySelector(".android-tools");
-let viewportFrame=0,keepFieldVisible=false,referenceHeight=0,referenceWidth=0,surfaceHeight=0;
+let viewportFrame=0,referenceHeight=0,referenceWidth=0,surfaceHeight=0;
 function editorGeometry(view,layoutHeight){
  const width=Math.max(1,Math.min(1000,view.width)),height=Math.max(1,view.height);
- return {left:view.x+(view.width-width)/2,top:view.y,width,height,
-  keyboard:Math.abs(view.scale-1)<.01&&layoutHeight-height>80};
+ const zoomed=Math.abs(view.scale-1)>=.01;
+ // At normal zoom keep the editor anchored to the layout viewport; only its
+ // lower edge follows the keyboard. Preserve normal viewport tracking for zoom.
+ const top=zoomed?view.y:0;
+ return {left:(zoomed?view.x:0)+(view.width-width)/2,top,width,height:Math.max(1,height+view.y-top),
+  viewportHeight:height,keyboard:!zoomed&&layoutHeight-height>80};
 }
-function syncEditorViewport(ensureField=false){
+function labelShift(clip,rect,pad=6){
+ const min=clip.top+pad,max=Math.max(min,clip.bottom-pad-rect.height);
+ return Math.min(max,Math.max(min,rect.top))-rect.top;
+}
+function keepLabelInView(){
+ if(!activeLabel?.isConnected)return;
+ const field=activeLabel;
+ field.style.transform="";
+ if(field!==document.activeElement)return;
+ const clip=paperScroll.getBoundingClientRect(),rect=field.getBoundingClientRect();
+ if(clip.height<=0)return;
+ const shift=labelShift(clip,rect);
+ if(shift)field.style.transform="translateY("+shift+"px)";
+}
+function syncEditorViewport(){
  if(editorEl.hidden)return;
  const v=window.visualViewport,root=document.documentElement;
  const g=editorGeometry({x:v?.offsetLeft??0,y:v?.offsetTop??0,width:v?.width??root.clientWidth,height:v?.height??window.innerHeight,scale:v?.scale??1},Math.max(root.clientHeight,window.innerHeight));
- const field=document.activeElement;
- const editing=field===title||field===body||field===activeLabel;
  const widthChanged=Math.abs(g.width-referenceWidth)>24;
- const keyboard=g.keyboard||(!widthChanged&&editing&&referenceHeight-g.height>80);
+ const keyboard=g.keyboard||(!widthChanged&&referenceHeight-g.viewportHeight>80);
  editorEl.style.left=g.left+"px";editorEl.style.top=g.top+"px";editorEl.style.width=g.width+"px";editorEl.style.height=g.height+"px";
- editorEl.style.right="auto";editorEl.style.bottom="auto";editorEl.style.setProperty("--editor-height",g.height+"px");
- // Keep the paper's coordinate system stable as the keyboard opens. On a
- // genuinely different screen size, re-fit to the new available area.
- if(!keyboard||widthChanged||!surfaceHeight){
+ editorEl.style.right="auto";editorEl.style.bottom="auto";editorEl.style.setProperty("--editor-height",g.viewportHeight+"px");
+ if(!surfaceHeight||widthChanged||!keyboard){
   referenceWidth=g.width;
-  if(!keyboard)referenceHeight=g.height;
+  if(!keyboard)referenceHeight=g.viewportHeight;
   surfaceHeight=Math.max(80,paperScroll.clientHeight-$("attachments").offsetHeight);
   paperScroll.style.setProperty("--surface-height",surfaceHeight+"px");
  }
- if(ensureField&&field===activeLabel&&field?.isConnected){
-  const clip=paperScroll.getBoundingClientRect(),r=field.getBoundingClientRect(),pad=6;
-  if(r.bottom>clip.bottom-pad)paperScroll.scrollTop+=Math.ceil(r.bottom-clip.bottom+pad);
-  else if(r.top<clip.top+pad)paperScroll.scrollTop-=Math.ceil(clip.top+pad-r.top);
- }
+ keepLabelInView();
  positionTextSizes();
 }
-function scheduleEditorViewport(ensureField=false){
- keepFieldVisible=keepFieldVisible||ensureField;
+function scheduleEditorViewport(){
  if(viewportFrame)return;
- viewportFrame=requestAnimationFrame(()=>{viewportFrame=0;const ensure=keepFieldVisible;keepFieldVisible=false;syncEditorViewport(ensure);});
+ viewportFrame=requestAnimationFrame(()=>{viewportFrame=0;syncEditorViewport();});
 }
 window.addEventListener("resize",()=>scheduleEditorViewport(true));
 window.addEventListener("scroll",()=>scheduleEditorViewport());
 window.visualViewport?.addEventListener("resize",()=>scheduleEditorViewport(true));
 window.visualViewport?.addEventListener("scroll",()=>scheduleEditorViewport());
 editorEl.addEventListener("focusin",()=>scheduleEditorViewport(true));
-paperScroll.addEventListener("scroll",positionTextSizes,{passive:true});
+paperScroll.addEventListener("scroll",()=>{keepLabelInView();positionTextSizes();},{passive:true});
 new ResizeObserver(()=>scheduleEditorViewport(true)).observe(toolsDock);
 refreshTextSize();
 const icons={pen:'<path d="m4 20 5-1L20 8l-4-4L5 15l-1 5Zm10-14 4 4"/>',erase:'<path d="m4 14 9-9a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-8 8H8l-4-4a1.4 1.4 0 0 1 0-2Zm4-4 8 8m-4 2h8"/>'};
@@ -306,7 +315,7 @@ function startLabel(label,offset=null){
  input.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();input.blur();}};
  textLayer.append(input);
  // Focus inside the same tap gesture so Android can open the keyboard.
- input.focus();
+ input.focus({preventScroll:true});
  const end=Math.min(input.value.length,Math.max(0,offset??input.value.length));
  input.setSelectionRange(end,end);
 }

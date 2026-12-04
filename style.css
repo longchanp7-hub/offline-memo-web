@@ -140,3 +140,6 @@ body:has(#editor:not([hidden])) main{padding:0}
 #editor .android-tools{position:relative;inset:auto;width:100%;max-height:48%;overflow:visible;z-index:10;margin:0}
 #editor #settings{max-height:calc(var(--editor-height,100dvh) * .35);overflow:auto;overscroll-behavior:contain}
 @media(max-height:400px){#editor header button{min-height:30px}#editor #title{min-height:28px;padding-block:4px}}
+
+/* Preserve the paper's scroll position when the editor is resized. */
+#editor #paper-scroll{overflow-anchor:none}
