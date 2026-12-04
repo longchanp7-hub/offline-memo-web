@@ -112,14 +112,15 @@ body:has(#editor:not([hidden])) main{padding:6px clamp(6px,1.2vw,12px) max(6px,e
  #editor .brush-size output{font-size:.68rem}
 }
 
-/* 0.5.2: a compact numeric text-size picker, without an extra toolbar row. */
+/* 0.5.3: vertical text-size picker within the visible screen. */
 #editor .android-tools{position:relative}
-#editor .one-row.text-tools{grid-template-columns:repeat(8,minmax(34px,1fr))}
+#editor .android-tools{min-width:0}
+#editor .one-row.text-tools{grid-template-columns:repeat(8,minmax(0,1fr));overflow-x:hidden}
 #editor .one-row #text-size{font-size:14px;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
 #editor .one-row #text-size[aria-expanded=true]{background:#c7e5dc;border-color:#8fbeb0;color:#123e36}
 #editor .paper-label.selected{outline:1px dotted #115d52;outline-offset:1px}
-#editor #text-size-menu{position:absolute;right:3px;bottom:100%;z-index:6;width:min(248px,100%);max-height:min(240px,45dvh);overflow:auto;padding:6px;background:#fff;border:1px solid #bac9c3;border-radius:8px;box-shadow:0 4px 16px #18252226}
+#editor #text-size-menu{position:fixed;z-index:20;width:88px;max-height:calc(100dvh - 12px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:4px;background:#fff;border:1px solid #bac9c3;border-radius:8px;box-shadow:0 4px 16px #18252226}
 #editor .size-menu-heading{font-size:.75rem;color:#42605a;padding:0 2px 4px}
-#editor #text-size-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
-#editor #text-size-options button{min-height:34px;padding:0 2px;border:1px solid #e1e9e5;border-radius:5px;font-size:.9rem;font-variant-numeric:tabular-nums;touch-action:manipulation}
+#editor #text-size-options{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+#editor #text-size-options button{min-height:40px;width:100%;padding:0 2px;border:1px solid #e1e9e5;border-radius:5px;font-size:.95rem;font-variant-numeric:tabular-nums;touch-action:pan-y}
 #editor #text-size-options button[aria-pressed=true]{background:#c7e5dc;border-color:#115d52;color:#123e36}
