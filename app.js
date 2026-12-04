@@ -3,58 +3,96 @@ const $=id=>document.getElementById(id), dbName="offline-memo-web:v1", maxFile=1
 let labels=[], activeLabel=null, selectedLabel=null, selectedNote=null, pendingDeletion=null, filterFlags=false, listGeneration=0, listMessageTimer=0;
 let db, note, mode="place-text", strokes=[], current=null, history=[], step=0, urls=[], revision=0, saved=0, timer=0, queue=Promise.resolve(), installPrompt, ready=false;
 const title=$("title"),body=$("body"),ink=$("ink"),context=ink.getContext("2d"),textLayer=$("text-layer");
-const textSizes=[7,8,9,10,11,12,14,16,18,20,22,24,28,32,36,40,48,56,64], defaultTextSize=16, textSizeKey="offline-memo-web:text-size";
-let lastTextSize=defaultTextSize;
-try{const savedSize=Number(localStorage.getItem(textSizeKey));if(textSizes.includes(savedSize))lastTextSize=savedSize;}catch{}
-const labelSize=label=>textSizes.includes(label?.fontSize)?label.fontSize:defaultTextSize;
+const textSizes=[8,12,16,20,24,32,48,64], defaultTextSize=16, textSizeKey="offline-memo-web:text-size";
+// Keep sizes saved by 0.5.2, including those no longer offered in the picker.
+const validTextSize=size=>Number.isInteger(size)&&size>=7&&size<=64;
+let lastTextSize=defaultTextSize,sizeSelection=null;
+try{const savedSize=Number(localStorage.getItem(textSizeKey));if(validTextSize(savedSize))lastTextSize=savedSize;}catch{}
+const labelSize=label=>validTextSize(label?.fontSize)?label.fontSize:defaultTextSize;
 const sizeButton=$("text-size"),sizeMenu=$("text-size-menu");
 function refreshTextSize(){
- const size=selectedLabel?labelSize(selectedLabel):lastTextSize;
+ const target=selectedLabel||(!sizeMenu.hidden?sizeSelection?.label:null);
+ const size=target?labelSize(target):lastTextSize;
  sizeButton.textContent=size+" ▾";
  sizeButton.setAttribute("aria-label","文字サイズ "+size+" px");
  for(const option of $("text-size-options").children)option.setAttribute("aria-pressed",String(Number(option.dataset.size)===size));
 }
-function closeTextSizes(restoreFocus=false){
+function rememberTextTarget(){
+ sizeSelection=selectedLabel&&labels.includes(selectedLabel)?{label:selectedLabel,editing:!!activeLabel,offset:activeLabel?.selectionStart??null}:null;
+}
+function positionTextSizes(){
  if(sizeMenu.hidden)return;
- if(restoreFocus&&sizeMenu.contains(document.activeElement))sizeButton.focus({preventScroll:true});
- sizeMenu.hidden=true;sizeButton.setAttribute("aria-expanded","false");
+ const v=window.visualViewport,x=v?.offsetLeft??0,y=v?.offsetTop??0,w=v?.width??document.documentElement.clientWidth,h=v?.height??window.innerHeight;
+ const inset=6,gap=4,r=sizeButton.getBoundingClientRect();
+ const width=Math.min(88,Math.max(1,w-2*inset)),limit=Math.max(1,h-2*inset);
+ sizeMenu.style.width=width+"px";sizeMenu.style.maxHeight=limit+"px";
+ const desired=Math.min(sizeMenu.scrollHeight+2,limit);
+ const above=Math.max(0,Math.min(r.top,y+h-inset)-gap-y-inset);
+ const below=Math.max(0,y+h-inset-Math.max(r.bottom,y+inset)-gap);
+ const up=above>=desired||(below<desired&&above>=below);
+ const room=up?above:below;
+ const height=room>=Math.min(96,desired)?Math.min(room,desired):desired;
+ const left=Math.max(x+inset,Math.min(r.left+(r.width-width)/2,x+w-inset-width));
+ const proposed=up?Math.min(r.top,y+h-inset)-gap-height:Math.max(r.bottom,y+inset)+gap;
+ const top=Math.max(y+inset,Math.min(proposed,y+h-inset-height));
+ sizeMenu.style.maxHeight=height+"px";sizeMenu.style.left=left+"px";sizeMenu.style.top=top+"px";
+}
+function closeTextSizes(restoreFocus=false){
+ if(!sizeMenu.hidden){
+  if(restoreFocus&&sizeMenu.contains(document.activeElement))sizeButton.focus({preventScroll:true});
+  sizeMenu.hidden=true;sizeButton.setAttribute("aria-expanded","false");
+ }
+ sizeSelection=null;
 }
 function applyTextSize(size){
  if(mode!=="place-text"||!textSizes.includes(size))return;
+ const selection=sizeSelection,target=selection?.label??selectedLabel;
+ const resume=!!(selection?.editing&&!activeLabel&&target&&(labels.includes(target)||!target.text.trim()));
  lastTextSize=size;
  try{localStorage.setItem(textSizeKey,String(size));}catch{}
- if(selectedLabel&&labels.includes(selectedLabel)&&labelSize(selectedLabel)!==size){
-  selectedLabel.fontSize=size;
-  if(activeLabel){positionLabel(activeLabel,selectedLabel);resizeLabelInput(activeLabel);}
-  else renderLabels();
-  if(selectedLabel.text.trim())changed();
+ if(target&&(labels.includes(target)||resume)){
+  const modified=labelSize(target)!==size;
+  target.fontSize=size;selectedLabel=target;
+  if(activeLabel){positionLabel(activeLabel,target);resizeLabelInput(activeLabel);}
+  else if(!resume)renderLabels();
+  if(modified&&target.text.trim())changed();
  }
- refreshTextSize();closeTextSizes(true);
+ closeTextSizes(true);
+ if(resume)startLabel(target,selection.offset);
+ else if(activeLabel&&document.activeElement!==activeLabel)activeLabel.focus({preventScroll:true});
+ refreshTextSize();
 }
 for(const size of textSizes){
  const option=document.createElement("button");option.type="button";option.dataset.size=String(size);option.textContent=String(size);
  option.setAttribute("aria-label",size+" px");option.onclick=()=>applyTextSize(size);
  $("text-size-options").append(option);
 }
-// A finger/mouse tap on the picker must not blur the current text field.
-for(const el of [sizeButton,sizeMenu])el.addEventListener("pointerdown",e=>{
- if(activeLabel&&e.isPrimary&&e.button===0)e.preventDefault();
+// Prevent mouse focus loss without cancelling touch pointer events or vertical scrolling.
+for(const el of [sizeButton,sizeMenu])el.addEventListener("mousedown",e=>{
+ if(activeLabel&&e.button===0)e.preventDefault();
 });
 sizeButton.onclick=e=>{
  if(mode!=="place-text")return;
- if(!sizeMenu.hidden){closeTextSizes(true);return;}
- refreshTextSize();sizeMenu.hidden=false;sizeButton.setAttribute("aria-expanded","true");
- if(e.detail===0||!activeLabel){
+ if(!sizeMenu.hidden){closeTextSizes(true);refreshTextSize();return;}
+ if(!sizeSelection)rememberTextTarget();
+ sizeMenu.hidden=false;sizeButton.setAttribute("aria-expanded","true");refreshTextSize();positionTextSizes();
+ if(e.detail===0&&!activeLabel){
   const selected=[...$("text-size-options").children].find(el=>el.getAttribute("aria-pressed")==="true");
-  selected?.focus({preventScroll:true});
+  (selected||$("text-size-options").firstElementChild)?.focus({preventScroll:true});
  }
 };
 document.addEventListener("pointerdown",e=>{
- if(!sizeMenu.hidden&&!sizeMenu.contains(e.target)&&!sizeButton.contains(e.target))closeTextSizes();
+ if(sizeButton.contains(e.target)){
+  if(sizeMenu.hidden)rememberTextTarget();
+ }else if(!sizeMenu.contains(e.target))closeTextSizes();
 },true);
 document.addEventListener("keydown",e=>{
- if(e.key==="Escape"&&!sizeMenu.hidden){e.preventDefault();closeTextSizes(true);}
+ if(e.key==="Escape"&&!sizeMenu.hidden){e.preventDefault();closeTextSizes(true);refreshTextSize();}
 });
+window.addEventListener("resize",positionTextSizes);
+window.addEventListener("scroll",positionTextSizes);
+window.visualViewport?.addEventListener("resize",positionTextSizes);
+window.visualViewport?.addEventListener("scroll",positionTextSizes);
 refreshTextSize();
 const icons={pen:'<path d="m4 20 5-1L20 8l-4-4L5 15l-1 5Zm10-14 4 4"/>',erase:'<path d="m4 14 9-9a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-8 8H8l-4-4a1.4 1.4 0 0 1 0-2Zm4-4 8 8m-4 2h8"/>'};
 for(const id of Object.keys(icons)) $(id).innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+icons[id]+'</svg>';
