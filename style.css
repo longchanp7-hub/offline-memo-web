@@ -21,7 +21,7 @@
 #editor .android-tools .one-row .tool{width:100%}
 #editor .one-row button b{font-size:22px}
 #editor .one-row .row-label{display:none}
-@media(min-width:480px){#editor .one-row .row-label{display:inline}}
+@media(min-width:570px){#editor .one-row .row-label{display:inline}}
 
 #list .list-meta{display:grid;justify-items:end;align-self:start;gap:4px;flex-shrink:0}
 #list .app-version{letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
