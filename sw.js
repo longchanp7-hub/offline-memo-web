@@ -1,5 +1,5 @@
 "use strict";
-const prefix="offline-memo-web:", version=prefix+"018", root=new URL("./",self.registration.scope);
+const prefix="offline-memo-web:", version=prefix+"019", root=new URL("./",self.registration.scope);
 const entry=new URL("index.html",root).href;
 const assets=["index.html","style.css","app.js","manifest.webmanifest","icon.svg","icon-192.png","icon-512.png"].map(name=>new URL(name,root).href);
 self.addEventListener("install",e=>e.waitUntil(caches.open(version).then(c=>c.addAll(assets.map(url=>new Request(url,{cache:"reload"})))).then(()=>self.skipWaiting())));

@@ -143,3 +143,8 @@ body:has(#editor:not([hidden])) main{padding:0}
 
 /* Preserve the paper's scroll position when the editor is resized. */
 #editor #paper-scroll{overflow-anchor:none}
+
+#editor #text-layer.placing{touch-action:pan-y pinch-zoom}
+#editor #paper-nav{display:flex;align-items:center;justify-content:center;gap:8px;color:#42605a;font-size:.75rem}
+#editor #paper-nav button{min-height:34px;padding:2px 9px;border:1px solid #bac9c3;border-radius:6px;background:#fff;font-size:.8rem;touch-action:manipulation}
+#editor #paper-nav button[aria-disabled=true]{opacity:.44}

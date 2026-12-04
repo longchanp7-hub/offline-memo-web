@@ -90,6 +90,24 @@ document.addEventListener("keydown",e=>{
  if(e.key==="Escape"&&!sizeMenu.hidden){e.preventDefault();closeTextSizes(true);refreshTextSize();}
 });
 const editorEl=$("editor"),paperScroll=$("paper-scroll"),toolsDock=editorEl.querySelector(".android-tools");
+const paperNav=$("paper-nav"),paperUp=$("paper-up"),paperDown=$("paper-down");
+function paperScrollStep(top,max,height,direction){
+ return Math.max(0,Math.min(max,top+direction*Math.max(32,Math.floor(height*.72))));
+}
+function updatePaperNav(){
+ const max=Math.max(0,paperScroll.scrollHeight-paperScroll.clientHeight);
+ paperUp.setAttribute("aria-disabled",String(paperScroll.scrollTop<=1));
+ paperDown.setAttribute("aria-disabled",String(paperScroll.scrollTop>=max-1));
+}
+for(const [button,direction] of [[paperUp,-1],[paperDown,1]]){
+ // Keep the active text field and its keyboard while moving only the paper.
+ for(const event of ["pointerdown","mousedown"])button.addEventListener(event,e=>e.preventDefault());
+ button.onclick=()=>{
+  if(button.getAttribute("aria-disabled")==="true")return;
+  paperScroll.scrollTop=paperScrollStep(paperScroll.scrollTop,paperScroll.scrollHeight-paperScroll.clientHeight,paperScroll.clientHeight,direction);
+  updatePaperNav();keepLabelInView();
+ };
+}
 let viewportFrame=0,referenceHeight=0,referenceWidth=0,surfaceHeight=0;
 function editorGeometry(view,layoutHeight){
  const width=Math.max(1,Math.min(1000,view.width)),height=Math.max(1,view.height);
@@ -122,12 +140,14 @@ function syncEditorViewport(){
  const keyboard=g.keyboard||(!widthChanged&&referenceHeight-g.viewportHeight>80);
  editorEl.style.left=g.left+"px";editorEl.style.top=g.top+"px";editorEl.style.width=g.width+"px";editorEl.style.height=g.height+"px";
  editorEl.style.right="auto";editorEl.style.bottom="auto";editorEl.style.setProperty("--editor-height",g.viewportHeight+"px");
+ paperNav.hidden=!(keyboard&&mode==="place-text");
  if(!surfaceHeight||widthChanged||!keyboard){
   referenceWidth=g.width;
   if(!keyboard)referenceHeight=g.viewportHeight;
   surfaceHeight=Math.max(80,paperScroll.clientHeight-$("attachments").offsetHeight);
   paperScroll.style.setProperty("--surface-height",surfaceHeight+"px");
  }
+ updatePaperNav();
  keepLabelInView();
  positionTextSizes();
 }
@@ -140,7 +160,7 @@ window.addEventListener("scroll",()=>scheduleEditorViewport());
 window.visualViewport?.addEventListener("resize",()=>scheduleEditorViewport(true));
 window.visualViewport?.addEventListener("scroll",()=>scheduleEditorViewport());
 editorEl.addEventListener("focusin",()=>scheduleEditorViewport(true));
-paperScroll.addEventListener("scroll",()=>{keepLabelInView();positionTextSizes();},{passive:true});
+paperScroll.addEventListener("scroll",()=>{updatePaperNav();keepLabelInView();positionTextSizes();},{passive:true});
 new ResizeObserver(()=>scheduleEditorViewport(true)).observe(toolsDock);
 refreshTextSize();
 const icons={pen:'<path d="m4 20 5-1L20 8l-4-4L5 15l-1 5Zm10-14 4 4"/>',erase:'<path d="m4 14 9-9a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-8 8H8l-4-4a1.4 1.4 0 0 1 0-2Zm4-4 8 8m-4 2h8"/>'};
