@@ -1,8 +1,61 @@
 "use strict";
 const $=id=>document.getElementById(id), dbName="offline-memo-web:v1", maxFile=15*1024*1024;
-let labels=[], activeLabel=null, selectedNote=null, pendingDeletion=null, filterFlags=false, listGeneration=0, listMessageTimer=0;
+let labels=[], activeLabel=null, selectedLabel=null, selectedNote=null, pendingDeletion=null, filterFlags=false, listGeneration=0, listMessageTimer=0;
 let db, note, mode="place-text", strokes=[], current=null, history=[], step=0, urls=[], revision=0, saved=0, timer=0, queue=Promise.resolve(), installPrompt, ready=false;
 const title=$("title"),body=$("body"),ink=$("ink"),context=ink.getContext("2d"),textLayer=$("text-layer");
+const textSizes=[7,8,9,10,11,12,14,16,18,20,22,24,28,32,36,40,48,56,64], defaultTextSize=16, textSizeKey="offline-memo-web:text-size";
+let lastTextSize=defaultTextSize;
+try{const savedSize=Number(localStorage.getItem(textSizeKey));if(textSizes.includes(savedSize))lastTextSize=savedSize;}catch{}
+const labelSize=label=>textSizes.includes(label?.fontSize)?label.fontSize:defaultTextSize;
+const sizeButton=$("text-size"),sizeMenu=$("text-size-menu");
+function refreshTextSize(){
+ const size=selectedLabel?labelSize(selectedLabel):lastTextSize;
+ sizeButton.textContent=size+" ▾";
+ sizeButton.setAttribute("aria-label","文字サイズ "+size+" px");
+ for(const option of $("text-size-options").children)option.setAttribute("aria-pressed",String(Number(option.dataset.size)===size));
+}
+function closeTextSizes(restoreFocus=false){
+ if(sizeMenu.hidden)return;
+ if(restoreFocus&&sizeMenu.contains(document.activeElement))sizeButton.focus({preventScroll:true});
+ sizeMenu.hidden=true;sizeButton.setAttribute("aria-expanded","false");
+}
+function applyTextSize(size){
+ if(mode!=="place-text"||!textSizes.includes(size))return;
+ lastTextSize=size;
+ try{localStorage.setItem(textSizeKey,String(size));}catch{}
+ if(selectedLabel&&labels.includes(selectedLabel)&&labelSize(selectedLabel)!==size){
+  selectedLabel.fontSize=size;
+  if(activeLabel){positionLabel(activeLabel,selectedLabel);resizeLabelInput(activeLabel);}
+  else renderLabels();
+  if(selectedLabel.text.trim())changed();
+ }
+ refreshTextSize();closeTextSizes(true);
+}
+for(const size of textSizes){
+ const option=document.createElement("button");option.type="button";option.dataset.size=String(size);option.textContent=String(size);
+ option.setAttribute("aria-label",size+" px");option.onclick=()=>applyTextSize(size);
+ $("text-size-options").append(option);
+}
+// A finger/mouse tap on the picker must not blur the current text field.
+for(const el of [sizeButton,sizeMenu])el.addEventListener("pointerdown",e=>{
+ if(activeLabel&&e.isPrimary&&e.button===0)e.preventDefault();
+});
+sizeButton.onclick=e=>{
+ if(mode!=="place-text")return;
+ if(!sizeMenu.hidden){closeTextSizes(true);return;}
+ refreshTextSize();sizeMenu.hidden=false;sizeButton.setAttribute("aria-expanded","true");
+ if(e.detail===0||!activeLabel){
+  const selected=[...$("text-size-options").children].find(el=>el.getAttribute("aria-pressed")==="true");
+  selected?.focus({preventScroll:true});
+ }
+};
+document.addEventListener("pointerdown",e=>{
+ if(!sizeMenu.hidden&&!sizeMenu.contains(e.target)&&!sizeButton.contains(e.target))closeTextSizes();
+},true);
+document.addEventListener("keydown",e=>{
+ if(e.key==="Escape"&&!sizeMenu.hidden){e.preventDefault();closeTextSizes(true);}
+});
+refreshTextSize();
 const icons={pen:'<path d="m4 20 5-1L20 8l-4-4L5 15l-1 5Zm10-14 4 4"/>',erase:'<path d="m4 14 9-9a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-8 8H8l-4-4a1.4 1.4 0 0 1 0-2Zm4-4 8 8m-4 2h8"/>'};
 for(const id of Object.keys(icons)) $(id).innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+icons[id]+'</svg>';
 const showError=msg=>{$("problem").hidden=!msg;$("problem").textContent=msg||""};
@@ -91,7 +144,11 @@ function setMode(next,toggle=false){
  const panel=$("settings"), drawing=next==="pen"||next==="erase";
  const visible=drawing&&(!toggle||mode!==next||panel.hidden);
  if(activeLabel)activeLabel.blur();
+ selectedLabel=null;closeTextSizes();
  mode=next;
+ sizeButton.hidden=next!=="place-text";
+ sizeButton.parentElement.classList.toggle("text-tools",next==="place-text");
+ refreshTextSize();
  panel.hidden=!visible;
  for(const tool of ["pen","erase"]){
   $(tool).setAttribute("aria-expanded",String(visible));
@@ -112,15 +169,18 @@ ink.addEventListener("pointerdown",e=>{if((mode!=="pen"&&mode!=="erase")||curren
 ink.addEventListener("pointermove",e=>{if(current?.ptr!==e.pointerId)return;const events=e.getCoalescedEvents?.();for(const v of events?.length?events:[e])current.points.push(pos(v));redraw();});
 for (const event of ["pointerup","pointercancel","lostpointercapture"]) ink.addEventListener(event,e=>{if(current?.ptr!==e.pointerId)return;const s=current;current=null;delete s.ptr;addHistory([...strokes,s]);});
 function positionLabel(el,label){
- el.style.left="min("+label.x*100+"%, calc(100% - 28px))";
- el.style.top="min("+label.y*100+"%, calc(100% - 24px))";
- el.style.maxWidth="max(28px, min(240px, "+(100-label.x*100)+"%))";
+ const size=labelSize(label),minWidth=Math.max(28,Math.ceil(size+4)),minHeight=Math.max(24,Math.ceil(size*1.4));
+ el.style.fontSize=size+"px";
+ el.style.left="min("+label.x*100+"%, calc(100% - "+minWidth+"px))";
+ el.style.top="min("+label.y*100+"%, calc(100% - "+minHeight+"px))";
+ el.style.maxWidth="max("+minWidth+"px, min(240px, "+(100-label.x*100)+"%))";
 }
 function renderLabels(){
  const list=[];
  for(const label of labels){
   const el=document.createElement("button");el.type="button";el.className="paper-label";el.textContent=label.text;el.tabIndex=mode==="place-text"?0:-1;
   positionLabel(el,label);
+  el.classList.toggle("selected",mode==="place-text"&&label===selectedLabel);
   el.onclick=e=>{
    if(mode!=="place-text")return;
    e.stopPropagation();
@@ -141,8 +201,11 @@ function renderLabels(){
 function finishLabel(input,label){
  if(activeLabel!==input)return;
  activeLabel=null;
- if(!label.text.trim())labels=labels.filter(l=>l!==label);
- renderLabels();
+ if(!label.text.trim()){
+  labels=labels.filter(l=>l!==label);
+  if(selectedLabel===label)selectedLabel=null;
+ }
+ renderLabels();refreshTextSize();
 }
 function resizeLabelInput(input){
  const units=Array.from(input.value).reduce((sum,c)=>sum+(/[\u0000-\u00ff]/.test(c)?1:2),0);
@@ -156,6 +219,8 @@ function startLabel(label,offset=null){
  const existing=labels.indexOf(label);
  if(existing<0)labels.push(label);
  else textLayer.children[existing]?.remove();
+ selectedLabel=label;closeTextSizes();refreshTextSize();
+ for(const el of textLayer.children)el.classList.remove("selected");
  const input=document.createElement("input");input.type="text";input.className="paper-label-input";input.maxLength=200;input.value=label.text;input.setAttribute("aria-label","配置する文字");positionLabel(input,label);resizeLabelInput(input);
  activeLabel=input;
  input.oninput=()=>{label.text=input.value;resizeLabelInput(input);changed();};
@@ -174,7 +239,7 @@ textLayer.addEventListener("pointerdown",e=>{
 });
 textLayer.addEventListener("click",e=>{
  if(mode!=="place-text"||e.target!==textLayer||labels.filter(l=>l.text.trim()).length>=32)return;
- const [x,y]=pos(e);startLabel({x,y,text:""});
+ const [x,y]=pos(e);startLabel({x,y,text:"",fontSize:lastTextSize});
 });
 function releaseURLs(){for(const url of urls)URL.revokeObjectURL(url);urls=[];}
 function renderFiles(){releaseURLs();const a=$("attachments");a.replaceChildren();for(const file of note.files){const wrap=document.createElement("span"), link=document.createElement("a"),del=document.createElement("button");
