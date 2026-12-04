@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id), dbName="offline-memo-web:v1", maxFile=15*1024*1024;
 let labels=[], activeLabel=null, selectedNote=null, pendingDeletion=null, filterFlags=false, listGeneration=0, listMessageTimer=0;
-let db, note, mode="type", strokes=[], current=null, history=[], step=0, urls=[], revision=0, saved=0, timer=0, queue=Promise.resolve(), installPrompt, ready=false;
+let db, note, mode="place-text", strokes=[], current=null, history=[], step=0, urls=[], revision=0, saved=0, timer=0, queue=Promise.resolve(), installPrompt, ready=false;
 const title=$("title"),body=$("body"),ink=$("ink"),context=ink.getContext("2d"),textLayer=$("text-layer");
 const icons={pen:'<path d="m4 20 5-1L20 8l-4-4L5 15l-1 5Zm10-14 4 4"/>',erase:'<path d="m4 14 9-9a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-8 8H8l-4-4a1.4 1.4 0 0 1 0-2Zm4-4 8 8m-4 2h8"/>'};
 for(const id of Object.keys(icons)) $(id).innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+icons[id]+'</svg>';
@@ -88,17 +88,20 @@ function redraw(){
 }
 new ResizeObserver(redraw).observe($("surface"));
 function setMode(next,toggle=false){
- for(const [tool,panel] of [["pen","settings"],["erase","eraser-settings"]]) {
-  const el=$(panel);
-  el.hidden=next!==tool||!toggle||(mode===tool&&!el.hidden);
-  $(tool).setAttribute("aria-expanded",String(!el.hidden));
-  $(tool).setAttribute("aria-controls",panel);
- }
+ const panel=$("settings"), drawing=next==="pen"||next==="erase";
+ const visible=drawing&&(!toggle||mode!==next||panel.hidden);
+ if(activeLabel)activeLabel.blur();
  mode=next;
+ panel.hidden=!visible;
+ for(const tool of ["pen","erase"]){
+  $(tool).setAttribute("aria-expanded",String(visible));
+  $(tool).setAttribute("aria-controls","settings");
+ }
  for(const id of ["type","pen","erase","place-text"]) $(id).setAttribute("aria-pressed",String(id===next));
- ink.classList.toggle("active",next==="pen"||next==="erase");body.readOnly=next!=="type";
+ ink.classList.toggle("active",drawing);body.readOnly=next!=="type";
+ body.placeholder=next==="type"?"いま思ったことを…":"";
  textLayer.classList.toggle("placing",next==="place-text");
- if(next!=="type")document.activeElement.blur();
+ if(next!=="type")document.activeElement?.blur();
  renderLabels();
 }
 function toolbar(){ $("undo").disabled=step===0;$("redo").disabled=step===history.length-1;$("clear").disabled=!strokes.some(s=>!s.erase);}
@@ -109,38 +112,75 @@ ink.addEventListener("pointerdown",e=>{if((mode!=="pen"&&mode!=="erase")||curren
 ink.addEventListener("pointermove",e=>{if(current?.ptr!==e.pointerId)return;const events=e.getCoalescedEvents?.();for(const v of events?.length?events:[e])current.points.push(pos(v));redraw();});
 for (const event of ["pointerup","pointercancel","lostpointercapture"]) ink.addEventListener(event,e=>{if(current?.ptr!==e.pointerId)return;const s=current;current=null;delete s.ptr;addHistory([...strokes,s]);});
 function positionLabel(el,label){
- el.style.left="min("+label.x*100+"%, calc(100% - 65px))";
+ el.style.left="min("+label.x*100+"%, calc(100% - 28px))";
  el.style.top="min("+label.y*100+"%, calc(100% - 24px))";
- el.style.maxWidth="max(64px, min(240px, "+(100-label.x*100)+"%))";
+ el.style.maxWidth="max(28px, min(240px, "+(100-label.x*100)+"%))";
 }
 function renderLabels(){
  const list=[];
  for(const label of labels){
   const el=document.createElement("button");el.type="button";el.className="paper-label";el.textContent=label.text;el.tabIndex=mode==="place-text"?0:-1;
-  positionLabel(el,label);el.onclick=e=>{if(mode==="place-text"){e.stopPropagation();startLabel(label);}};list.push(el);
+  positionLabel(el,label);
+  el.onclick=e=>{
+   if(mode!=="place-text")return;
+   e.stopPropagation();
+   let offset=null;
+   if(e.detail>0){
+    const caret=document.caretPositionFromPoint?.(e.clientX,e.clientY);
+    const range=caret?null:document.caretRangeFromPoint?.(e.clientX,e.clientY);
+    const node=caret?.offsetNode||range?.startContainer;
+    if(node?.nodeType===3&&el.contains(node))offset=caret?.offset??range.startOffset;
+   }
+   startLabel(label,offset);
+  };
+  list.push(el);
  }
- textLayer.replaceChildren(...list);activeLabel=null;
+ activeLabel=null;
+ textLayer.replaceChildren(...list);
 }
-function finishLabel(input,label){if(activeLabel!==input)return;activeLabel=null;if(!label.text.trim())labels=labels.filter(l=>l!==label);renderLabels();}
-function startLabel(label){
- if(activeLabel)activeLabel.blur();
- if(!labels.includes(label))labels.push(label);
- const input=document.createElement("input");input.type="text";input.className="paper-label-input";input.maxLength=200;input.value=label.text;input.setAttribute("aria-label","配置する文字");positionLabel(input,label);
+function finishLabel(input,label){
+ if(activeLabel!==input)return;
+ activeLabel=null;
+ if(!label.text.trim())labels=labels.filter(l=>l!==label);
+ renderLabels();
+}
+function resizeLabelInput(input){
+ const units=Array.from(input.value).reduce((sum,c)=>sum+(/[\u0000-\u00ff]/.test(c)?1:2),0);
+ input.style.width=Math.min(32,Math.max(3,units+2))+"ch";
+}
+function startLabel(label,offset=null){
+ if(activeLabel){
+  activeLabel.blur();
+  // Removing the old field can redraw the labels. Resolve the new target afterward.
+ }
+ const existing=labels.indexOf(label);
+ if(existing<0)labels.push(label);
+ else textLayer.children[existing]?.remove();
+ const input=document.createElement("input");input.type="text";input.className="paper-label-input";input.maxLength=200;input.value=label.text;input.setAttribute("aria-label","配置する文字");positionLabel(input,label);resizeLabelInput(input);
  activeLabel=input;
- input.oninput=()=>{label.text=input.value;changed();};
+ input.oninput=()=>{label.text=input.value;resizeLabelInput(input);changed();};
  input.onblur=()=>finishLabel(input,label);
  input.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();input.blur();}};
- textLayer.append(input);input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);
+ textLayer.append(input);
+ // Focus inside the same tap gesture so Android can open the keyboard.
+ input.focus();
+ const end=Math.min(input.value.length,Math.max(0,offset??input.value.length));
+ input.setSelectionRange(end,end);
 }
+// Keep the old input alive until the click selects the new target. Otherwise blur
+// replaces the clicked label button before click can fire, losing the tap.
+textLayer.addEventListener("pointerdown",e=>{
+ if(mode==="place-text"&&e.isPrimary&&e.button===0&&e.target!==activeLabel)e.preventDefault();
+});
 textLayer.addEventListener("click",e=>{
- if(mode!=="place-text"||e.target!==textLayer||labels.length>=32)return;
+ if(mode!=="place-text"||e.target!==textLayer||labels.filter(l=>l.text.trim()).length>=32)return;
  const [x,y]=pos(e);startLabel({x,y,text:""});
 });
 function releaseURLs(){for(const url of urls)URL.revokeObjectURL(url);urls=[];}
 function renderFiles(){releaseURLs();const a=$("attachments");a.replaceChildren();for(const file of note.files){const wrap=document.createElement("span"), link=document.createElement("a"),del=document.createElement("button");
  wrap.className="file"; const url=URL.createObjectURL(file.blob);urls.push(url);link.href=url;link.textContent="📎 "+file.name;link.target="_blank";link.rel="noopener noreferrer";del.type="button";del.textContent="×";del.setAttribute("aria-label",file.name+"を外す");del.onclick=()=>{note.files=note.files.filter(x=>x.id!==file.id);renderFiles();changed();};wrap.append(link,del);a.append(wrap);
 }}
-function edit(existing){note=existing||{id:crypto.randomUUID(),title:"",body:"",strokes:[],files:[]};revision=saved=0;title.value=note.title;body.value=note.body;labels=(note.labels||[]).map(l=>({...l}));strokes=note.strokes;history=[strokes];step=0;current=null;setMode("type");toolbar();renderFiles();showError("");$("status").textContent="";$("list").hidden=true;$("editor").hidden=false;redraw();window.scrollTo(0,0);}
+function edit(existing){note=existing||{id:crypto.randomUUID(),title:"",body:"",strokes:[],files:[]};revision=saved=0;title.value=note.title;body.value=note.body;labels=(note.labels||[]).map(l=>({...l}));strokes=note.strokes;history=[strokes];step=0;current=null;setMode("place-text");toolbar();renderFiles();showError("");$("status").textContent="";$("list").hidden=true;$("editor").hidden=false;redraw();window.scrollTo(0,0);}
 function changed(){revision++;$("status").textContent="保存中…";clearTimeout(timer);timer=setTimeout(()=>{void persist();},300);}
 function persist(){
  clearTimeout(timer);if(!note||revision===saved)return queue;
@@ -149,7 +189,7 @@ function persist(){
  queue=queue.catch(()=>{}).then(()=>put(rec)).then(()=>{if(note?.id===id){note.t=rec.t;saved=ver;if(revision===ver){$("status").textContent="端末に保存済み";showError("");}}}).catch(()=>{$("status").textContent="未保存";showError("メモを保存できません。ブラウザのストレージを確認し、もう一度保存してください。");throw Error("unsaved");});
  queue.catch(()=>{});return queue;
 }
-async function closeEditor(){try{await persist();await renderList();note=null;releaseURLs();$("editor").hidden=true;$("list").hidden=false;window.scrollTo(0,0);}catch{}}
+async function closeEditor(){try{if(activeLabel)activeLabel.blur();await persist();await renderList();note=null;releaseURLs();$("editor").hidden=true;$("list").hidden=false;window.scrollTo(0,0);}catch{}}
 $("new").onclick=()=>{if(ready)edit()};$("search").oninput=()=>{if(ready)renderList().catch(()=>showError("メモを読み込めません。"));};
 $("save").onclick=closeEditor;$("back").onclick=closeEditor;
 for(const event of ["visibilitychange","pagehide"]) addEventListener(event,()=>{if(note&&document.visibilityState==="hidden")void persist();},true);
@@ -157,7 +197,7 @@ title.oninput=body.oninput=changed;
 $("type").onclick=()=>{setMode("type");body.focus();};$("pen").onclick=()=>setMode("pen",true);$("erase").onclick=()=>setMode("erase",true);
 $("undo").onclick=()=>moveHistory(-1);$("redo").onclick=()=>moveHistory(1);
 $("clear").onclick=()=>$("dialog").showModal();$("cancel").onclick=()=>$("dialog").close();$("confirm").onclick=()=>{$("dialog").close();addHistory([]);};
-$("place-text").onclick=()=>{setMode(mode==="place-text"?"type":"place-text");};
+$("place-text").onclick=()=>{if(mode!=="place-text")setMode("place-text");};
 $("attach").onclick=()=>$("files").click();
 $("files").onchange=async()=>{
  const target=note, incoming=[...$("files").files];$("files").value="";let rejected=0, added=0;
