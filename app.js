@@ -1,21 +1,60 @@
 "use strict";
 const $=id=>document.getElementById(id), dbName="offline-memo-web:v1", maxFile=15*1024*1024;
+let labels=[], activeLabel=null, selectedNote=null, pendingDeletion=null, filterFlags=false, listGeneration=0, listMessageTimer=0;
 let db, note, mode="type", strokes=[], current=null, history=[], step=0, urls=[], revision=0, saved=0, timer=0, queue=Promise.resolve(), installPrompt, ready=false;
-const title=$("title"),body=$("body"),ink=$("ink"),context=ink.getContext("2d");
+const title=$("title"),body=$("body"),ink=$("ink"),context=ink.getContext("2d"),textLayer=$("text-layer");
 const icons={pen:'<path d="m4 20 5-1L20 8l-4-4L5 15l-1 5Zm10-14 4 4"/>',erase:'<path d="m4 14 9-9a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-8 8H8l-4-4a1.4 1.4 0 0 1 0-2Zm4-4 8 8m-4 2h8"/>'};
 for(const id of Object.keys(icons)) $(id).innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+icons[id]+'</svg>';
 const showError=msg=>{$("problem").hidden=!msg;$("problem").textContent=msg||""};
 function openDB(){return new Promise((res,rej)=>{const req=indexedDB.open(dbName,1);req.onupgradeneeded=()=>req.result.createObjectStore("notes",{keyPath:"id"});req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error);req.onblocked=()=>rej(Error("blocked"));});}
 function readAll(){return new Promise((resolve,reject)=>{const req=db.transaction("notes").objectStore("notes").getAll();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-function put(rec){return new Promise((resolve,reject)=>{const tx=db.transaction("notes","readwrite");tx.objectStore("notes").put(rec);tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error);});}
+function mutateNote(id, transform){return new Promise((resolve,reject)=>{
+ const tx=db.transaction("notes","readwrite"), store=tx.objectStore("notes"), req=store.get(id);
+ req.onsuccess=()=>{const next=transform(req.result);if(next===null)store.delete(id);else if(next)store.put(next);};
+ tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error);
+});}
+function put(rec){return mutateNote(rec.id, current=>({...rec,flagged:current?.flagged===true}));}
 function normalize(s){return s.normalize("NFKC").toLocaleLowerCase("ja");}
-async function renderList(){
- const all=await readAll(), terms=normalize($("search").value).trim().split(/\s+/).filter(Boolean);
- const matches=all.sort((a,b)=>b.t-a.t).filter(n=>{const hay=normalize(n.title+" "+n.body);return terms.every(x=>hay.includes(x));});
- const root=$("items");root.replaceChildren();
- for(const n of matches){const btn=document.createElement("button"), h=document.createElement("strong"), sub=document.createElement("span");btn.className="row";h.textContent=n.title.trim()||n.body.trim().split("\n")[0].slice(0,45)||"タイトルなし";sub.textContent=new Date(n.t).toLocaleString("ja-JP")+(n.body ? "　"+n.body.trim().slice(0,75):"");btn.append(h,sub);btn.onclick=()=>edit(n);root.append(btn);}
- if(!matches.length){const empty=document.createElement("p");empty.className="hint";empty.textContent=terms.length?"一致するメモはありません。":"まだメモはありません。";root.append(empty);}
+function noteText(n){return [n.title,n.body,...(n.labels||[]).map(x=>x.text)].filter(x=>x?.trim()).join("\n");}
+function listMessage(message){$("list-message").textContent=message;clearTimeout(listMessageTimer);listMessageTimer=setTimeout(()=>{$("list-message").textContent="";},2800);}
+function showNoteActions(n){selectedNote=n;$("note-flag").textContent=n.flagged?"フラグを外す":"フラグを付ける";const blank=!noteText(n);$("note-copy").disabled=blank;$("note-share").disabled=blank;if(!$("note-actions").open)$("note-actions").showModal();}
+function wireNotePress(btn,n){
+ let held=null, date=0, pointer=null, x=0,y=0;
+ const stop=()=>{clearTimeout(held);held=null;pointer=null;};
+ const invoke=()=>{date=Date.now()+1200;stop();showNoteActions(n);};
+ btn.addEventListener("pointerdown",e=>{if(!e.isPrimary||e.button!==0)return;stop();pointer=e.pointerId;x=e.clientX;y=e.clientY;held=setTimeout(invoke,520);});
+ btn.addEventListener("pointermove",e=>{if(e.pointerId===pointer&&Math.hypot(e.clientX-x,e.clientY-y)>10)stop();});
+ for(const event of ["pointerup","pointercancel","pointerleave","lostpointercapture"])btn.addEventListener(event,stop);
+ btn.addEventListener("contextmenu",e=>{e.preventDefault();invoke();});
+ btn.addEventListener("keydown",e=>{if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){e.preventDefault();invoke();}});
+ btn.onclick=()=>{if(Date.now()<date||$("note-actions").open)return;edit(n);};
 }
+async function renderList(){
+ const gen=++listGeneration, all=await readAll(), terms=normalize($("search").value).trim().split(/\s+/).filter(Boolean);
+ if(gen!==listGeneration)return;
+ const matches=all.sort((a,b)=>b.t-a.t).filter(n=>(!filterFlags||n.flagged===true)&&terms.every(x=>normalize(noteText(n)).includes(x)));
+ const root=$("items");root.replaceChildren();
+ for(const n of matches){
+  const wrap=document.createElement("div"),btn=document.createElement("button"),h=document.createElement("strong"),sub=document.createElement("span"),menu=document.createElement("button");
+  wrap.className="note-row";btn.className="row";menu.className="row-menu";menu.type=btn.type="button";
+  h.textContent=(n.flagged?"⚑ ":"")+(n.title.trim()||n.body.trim().split("\n")[0].slice(0,45)||n.labels?.[0]?.text.slice(0,45)||"タイトルなし");
+  sub.textContent=new Date(n.t).toLocaleString("ja-JP")+(n.body?"　"+n.body.trim().slice(0,75):"");
+  menu.textContent="⋯";menu.setAttribute("aria-label","メモの操作");menu.onclick=()=>showNoteActions(n);
+  btn.append(h,sub);wireNotePress(btn,n);wrap.append(btn,menu);root.append(wrap);
+ }
+ if(!matches.length){const empty=document.createElement("p");empty.className="hint";empty.textContent=terms.length?"一致するメモはありません。":filterFlags?"フラグ付きのメモはありません。":"まだメモはありません。";root.append(empty);}
+}
+function refreshList(){return renderList().catch(()=>showError("メモを読み込めません。"));}
+$("flag-only").onclick=()=>{filterFlags=!filterFlags;$("flag-only").setAttribute("aria-pressed",String(filterFlags));void refreshList();};
+$("actions-close").onclick=()=>$("note-actions").close();
+$("note-flag").onclick=async()=>{const n=selectedNote;$("note-actions").close();if(!n)return;try{await mutateNote(n.id,current=>current?{...current,flagged:!n.flagged}:undefined);await refreshList();}catch{listMessage("フラグを変更できませんでした。");}};
+function manualCopy(text){$("copy-value").value=text;$("manual-copy").showModal();$("copy-value").focus();$("copy-value").select();}
+$("copy-close").onclick=()=>$("manual-copy").close();
+$("note-copy").onclick=async()=>{const text=selectedNote?noteText(selectedNote):"";$("note-actions").close();if(!text)return;try{await navigator.clipboard.writeText(text);listMessage("すべての文字をコピーしました。");}catch{manualCopy(text);}};
+$("note-share").onclick=async()=>{const text=selectedNote?noteText(selectedNote):"";$("note-actions").close();if(!text)return;try{if(navigator.share)await navigator.share({text});else manualCopy(text);}catch(e){if(e.name!=="AbortError")manualCopy(text);}};
+$("note-remove").onclick=()=>{pendingDeletion=selectedNote?.id||null;$("note-actions").close();if(pendingDeletion)$("note-deletion").showModal();};
+$("deletion-cancel").onclick=()=>$("note-deletion").close();
+$("deletion-confirm").onclick=async()=>{const id=pendingDeletion;pendingDeletion=null;$("note-deletion").close();if(!id)return;try{await mutateNote(id,()=>null);await refreshList();}catch{listMessage("メモを削除できませんでした。");}};
 function redraw(){
  const w=ink.clientWidth,h=ink.clientHeight;if(!w||!h)return;
  const dpr=Math.min(2,devicePixelRatio||1);if(ink.width!==Math.round(w*dpr)||ink.height!==Math.round(h*dpr)){ink.width=Math.round(w*dpr);ink.height=Math.round(h*dpr);}
@@ -37,27 +76,57 @@ function setMode(next,toggle=false){
   $(tool).setAttribute("aria-controls",panel);
  }
  mode=next;
- for(const id of ["type","pen","erase"]) $(id).setAttribute("aria-pressed",String(id===next));
- ink.classList.toggle("active",next!=="type");body.readOnly=next!=="type";
+ for(const id of ["type","pen","erase","place-text"]) $(id).setAttribute("aria-pressed",String(id===next));
+ ink.classList.toggle("active",next==="pen"||next==="erase");body.readOnly=next!=="type";
+ textLayer.classList.toggle("placing",next==="place-text");
  if(next!=="type")document.activeElement.blur();
+ renderLabels();
 }
 function toolbar(){ $("undo").disabled=step===0;$("redo").disabled=step===history.length-1;$("clear").disabled=!strokes.some(s=>!s.erase);}
 function addHistory(next){history.splice(step+1);history.push(next);if(history.length>70)history.shift();step=history.length-1;strokes=next;toolbar();redraw();changed();}
 function moveHistory(delta){if(step+delta<0||step+delta>=history.length)return;step+=delta;strokes=history[step];toolbar();redraw();changed();}
 function pos(e){const r=ink.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))];}
-ink.addEventListener("pointerdown",e=>{if(mode==="type"||current||e.button!==0)return;e.preventDefault();ink.setPointerCapture(e.pointerId);current={ptr:e.pointerId,erase:mode==="erase",color:$("color").value,width:mode==="erase"?Number($("eraser-width").value):Number($("width").value),points:[pos(e)]};redraw();});
+ink.addEventListener("pointerdown",e=>{if((mode!=="pen"&&mode!=="erase")||current||e.button!==0)return;e.preventDefault();ink.setPointerCapture(e.pointerId);current={ptr:e.pointerId,erase:mode==="erase",color:$("color").value,width:mode==="erase"?Number($("eraser-width").value):Number($("width").value),points:[pos(e)]};redraw();});
 ink.addEventListener("pointermove",e=>{if(current?.ptr!==e.pointerId)return;const events=e.getCoalescedEvents?.();for(const v of events?.length?events:[e])current.points.push(pos(v));redraw();});
 for (const event of ["pointerup","pointercancel","lostpointercapture"]) ink.addEventListener(event,e=>{if(current?.ptr!==e.pointerId)return;const s=current;current=null;delete s.ptr;addHistory([...strokes,s]);});
+function positionLabel(el,label){
+ el.style.left="min("+label.x*100+"%, calc(100% - 65px))";
+ el.style.top="min("+label.y*100+"%, calc(100% - 24px))";
+ el.style.maxWidth="max(64px, min(240px, "+(100-label.x*100)+"%))";
+}
+function renderLabels(){
+ const list=[];
+ for(const label of labels){
+  const el=document.createElement("button");el.type="button";el.className="paper-label";el.textContent=label.text;el.tabIndex=mode==="place-text"?0:-1;
+  positionLabel(el,label);el.onclick=e=>{if(mode==="place-text"){e.stopPropagation();startLabel(label);}};list.push(el);
+ }
+ textLayer.replaceChildren(...list);activeLabel=null;
+}
+function finishLabel(input,label){if(activeLabel!==input)return;activeLabel=null;if(!label.text.trim())labels=labels.filter(l=>l!==label);renderLabels();}
+function startLabel(label){
+ if(activeLabel)activeLabel.blur();
+ if(!labels.includes(label))labels.push(label);
+ const input=document.createElement("input");input.type="text";input.className="paper-label-input";input.maxLength=200;input.value=label.text;input.setAttribute("aria-label","配置する文字");positionLabel(input,label);
+ activeLabel=input;
+ input.oninput=()=>{label.text=input.value;changed();};
+ input.onblur=()=>finishLabel(input,label);
+ input.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();input.blur();}};
+ textLayer.append(input);input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);
+}
+textLayer.addEventListener("click",e=>{
+ if(mode!=="place-text"||e.target!==textLayer||labels.length>=32)return;
+ const [x,y]=pos(e);startLabel({x,y,text:""});
+});
 function releaseURLs(){for(const url of urls)URL.revokeObjectURL(url);urls=[];}
 function renderFiles(){releaseURLs();const a=$("attachments");a.replaceChildren();for(const file of note.files){const wrap=document.createElement("span"), link=document.createElement("a"),del=document.createElement("button");
  wrap.className="file"; const url=URL.createObjectURL(file.blob);urls.push(url);link.href=url;link.textContent="📎 "+file.name;link.target="_blank";link.rel="noopener noreferrer";del.type="button";del.textContent="×";del.setAttribute("aria-label",file.name+"を外す");del.onclick=()=>{note.files=note.files.filter(x=>x.id!==file.id);renderFiles();changed();};wrap.append(link,del);a.append(wrap);
 }}
-function edit(existing){note=existing||{id:crypto.randomUUID(),title:"",body:"",strokes:[],files:[]};revision=saved=0;title.value=note.title;body.value=note.body;strokes=note.strokes;history=[strokes];step=0;current=null;setMode("type");toolbar();renderFiles();showError("");$("status").textContent="";$("list").hidden=true;$("editor").hidden=false;redraw();window.scrollTo(0,0);}
+function edit(existing){note=existing||{id:crypto.randomUUID(),title:"",body:"",strokes:[],files:[]};revision=saved=0;title.value=note.title;body.value=note.body;labels=(note.labels||[]).map(l=>({...l}));strokes=note.strokes;history=[strokes];step=0;current=null;setMode("type");toolbar();renderFiles();showError("");$("status").textContent="";$("list").hidden=true;$("editor").hidden=false;redraw();window.scrollTo(0,0);}
 function changed(){revision++;$("status").textContent="保存中…";clearTimeout(timer);timer=setTimeout(()=>{void persist();},300);}
 function persist(){
  clearTimeout(timer);if(!note||revision===saved)return queue;
- const ver=revision, id=note.id, rec={...note,t:Date.now(),title:title.value,body:body.value,strokes,files:[...note.files]};
- if(!rec.title.trim()&&!rec.body.trim()&&!rec.strokes.length&&!rec.files.length&&!note.t){$("status").textContent="";return queue;}
+ const ver=revision, id=note.id, rec={...note,t:Date.now(),title:title.value,body:body.value,strokes,labels:labels.filter(l=>l.text.trim()).map(l=>({...l})),files:[...note.files]};
+ if(!rec.title.trim()&&!rec.body.trim()&&!rec.strokes.length&&!rec.labels.length&&!rec.files.length&&!note.t){$("status").textContent="";return queue;}
  queue=queue.catch(()=>{}).then(()=>put(rec)).then(()=>{if(note?.id===id){note.t=rec.t;saved=ver;if(revision===ver){$("status").textContent="端末に保存済み";showError("");}}}).catch(()=>{$("status").textContent="未保存";showError("メモを保存できません。ブラウザのストレージを確認し、もう一度保存してください。");throw Error("unsaved");});
  queue.catch(()=>{});return queue;
 }
@@ -69,6 +138,7 @@ title.oninput=body.oninput=changed;
 $("type").onclick=()=>{setMode("type");body.focus();};$("pen").onclick=()=>setMode("pen",true);$("erase").onclick=()=>setMode("erase",true);
 $("undo").onclick=()=>moveHistory(-1);$("redo").onclick=()=>moveHistory(1);
 $("clear").onclick=()=>$("dialog").showModal();$("cancel").onclick=()=>$("dialog").close();$("confirm").onclick=()=>{$("dialog").close();addHistory([]);};
+$("place-text").onclick=()=>{setMode(mode==="place-text"?"type":"place-text");};
 $("attach").onclick=()=>$("files").click();
 $("files").onchange=async()=>{
  const target=note, incoming=[...$("files").files];$("files").value="";let rejected=0, added=0;
