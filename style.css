@@ -67,3 +67,47 @@
 #editor .pen-swatch::before{content:"";display:block;width:20px;height:20px;border-radius:50%;border:1px solid #526762;background:var(--swatch)}
 #editor .pen-swatch[aria-pressed=true]{background:#e4f2ed;border-color:#115d52}
 #editor .pen-swatch[aria-pressed=true]::before{outline:2px solid #115d52;outline-offset:3px}
+
+/* 0.5.1: use the screen for the memo, not oversized tool controls. */
+body:has(#editor:not([hidden])) main{padding:6px clamp(6px,1.2vw,12px) max(6px,env(safe-area-inset-bottom,0px))}
+#editor{display:flex;flex-direction:column;gap:3px;min-height:calc(100svh - 12px - env(safe-area-inset-bottom,0px))}
+#editor header{gap:4px;margin:0;flex-wrap:nowrap}
+#editor header button{min-height:34px;padding:3px 8px;border-radius:7px;white-space:nowrap;font-size:.84rem}
+#editor header #status{font-size:.7rem;min-width:0}
+#editor header #type[aria-pressed=true]{background:#c7e5dc;border-color:#8fbeb0;color:#123e36}
+#editor .paper.android-paper{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;border-radius:7px}
+#editor #title{padding:6px 8px;min-height:32px}
+#editor #surface{display:flex;flex:1 1 auto;min-height:0}
+#editor .paper.android-paper #body{flex:1 1 auto;min-height:clamp(210px,50svh,500px);padding:6px 8px;resize:none}
+#editor #attachments{padding:3px 6px;gap:3px}
+#editor #attachments:empty{display:none}
+#editor .android-tools{margin:0;padding:2px 3px;gap:2px;border-radius:7px}
+#editor .one-row{grid-template-columns:repeat(7,minmax(34px,1fr));gap:1px;overflow-x:auto}
+#editor .android-tools .one-row button{min-height:36px;border-radius:6px;touch-action:manipulation}
+#editor .one-row button svg,#editor .one-row button b{width:21px;height:21px;flex-basis:21px}
+#editor .one-row button b{font-size:19px}
+#editor #settings{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 5px;max-width:none;padding:2px 4px;border-radius:6px}
+#editor #eraser-settings{grid-column:1/-1}
+#editor .brush-size{grid-template-columns:auto minmax(0,1fr) 2.7em;gap:3px;font-size:.72rem;min-width:0}
+#editor .brush-size label{min-height:26px}
+#editor .brush-size .brush-preview{display:none}
+#editor .brush-size input[type=range]{min-width:0;min-height:28px;touch-action:pan-y}
+#editor .brush-size output{font-size:.72rem}
+#editor .pen-colors{grid-template-columns:repeat(6,26px);gap:1px;justify-content:start}
+#editor .android-tools .pen-swatch{min-height:30px;width:26px;border-radius:5px;touch-action:manipulation}
+#editor .pen-swatch::before{width:16px;height:16px}
+#editor .pen-swatch[aria-pressed=true]::before{outline-offset:1px}
+#editor #text-layer.placing{touch-action:manipulation}
+#editor .paper-label-input{font-size:16px;z-index:2;outline:none;min-width:0;min-height:24px;background:#ffffffee}
+@media(min-width:600px){
+ #editor #settings{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px}
+ #editor #eraser-settings{grid-column:auto}
+ #editor .pen-colors{grid-template-columns:repeat(6,30px);gap:2px}
+ #editor .android-tools .pen-swatch{width:30px;min-height:30px}
+}
+@media(max-width:335px){
+ #editor .pen-colors{grid-template-columns:repeat(6,23px)}
+ #editor .android-tools .pen-swatch{width:23px}
+ #editor .brush-size{font-size:.68rem;gap:2px}
+ #editor .brush-size output{font-size:.68rem}
+}
