@@ -7,7 +7,6 @@
 #editor .android-tools .tool{width:48px}
 #editor .android-tools .tool[aria-pressed=true]{background:#c7e5dc;border-color:#8fbeb0;color:#123e36}
 #editor .android-tools .history{display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;white-space:nowrap;padding:0 2px}
-#editor .arrow{font-size:24px;font-weight:800;line-height:1}
 #editor .attachment-row{display:flex;align-items:center;gap:8px}
 #editor .paper.android-paper #body{min-height:clamp(170px,39dvh,460px);resize:none}
 #editor .android-tools .settings{margin:0;justify-content:center}
@@ -21,10 +20,8 @@
 #editor .one-row button{display:flex;align-items:center;justify-content:center;gap:3px;width:100%;min-width:0;padding:0 2px;font-size:14px;font-weight:700;white-space:nowrap;}
 #editor .android-tools .one-row .tool{width:100%}
 #editor .one-row button b{font-size:22px}
-#editor .one-row #clear{font-size:12px}
-#editor .one-row #attach svg{width:22px;height:22px}
 #editor .one-row .row-label{display:none}
-@media(min-width:480px){#editor .one-row .row-label{display:inline}#editor .one-row #clear{font-size:14px}}
+@media(min-width:480px){#editor .one-row .row-label{display:inline}}
 
 #list .list-meta{display:grid;justify-items:end;align-self:start;gap:4px;flex-shrink:0}
 #list .app-version{letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -49,3 +46,8 @@
 #text-layer:not(.placing) .paper-label{pointer-events:none}
 .paper-label-input{background:#fff;border:0;border-bottom:1px solid #115d52;border-radius:0;min-width:0}
 #copy-value{width:100%}
+
+/* The seven controls share a 24 px icon grid and a consistent disabled tone. */
+#editor .one-row button svg{display:block;width:24px;height:24px;flex:0 0 24px}
+#editor .one-row button b{display:grid;place-items:center;width:24px;height:24px;line-height:1}
+#editor .one-row button:disabled{opacity:1;color:#708680}
