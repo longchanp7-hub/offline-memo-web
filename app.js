@@ -315,8 +315,10 @@ function finishLabel(input,label){
  renderLabels();refreshTextSize();
 }
 function resizeLabelInput(input){
- const units=Array.from(input.value).reduce((sum,c)=>sum+(/[\u0000-\u00ff]/.test(c)?1:2),0);
+ const units=Math.max(0,...input.value.split("\n").map(line=>Array.from(line).reduce((sum,c)=>sum+(/[\u0000-\u00ff]/.test(c)?1:2),0)));
  input.style.width=Math.min(32,Math.max(3,units+2))+"ch";
+ input.style.height="auto";
+ input.style.height=Math.max(24,input.scrollHeight+1)+"px";
 }
 function startLabel(label,offset=null){
  if(activeLabel){
@@ -328,12 +330,11 @@ function startLabel(label,offset=null){
  else textLayer.children[existing]?.remove();
  selectedLabel=label;closeTextSizes();refreshTextSize();
  for(const el of textLayer.children)el.classList.remove("selected");
- const input=document.createElement("input");input.type="text";input.autocomplete="off";input.className="paper-label-input";input.maxLength=200;input.value=label.text;input.setAttribute("aria-label","配置する文字");positionLabel(input,label);resizeLabelInput(input);
+ const input=document.createElement("textarea");input.rows=1;input.autocomplete="off";input.className="paper-label-input";input.maxLength=200;input.value=label.text;input.setAttribute("aria-label","配置する文字");positionLabel(input,label);resizeLabelInput(input);
  activeLabel=input;
  input.oninput=()=>{label.text=input.value;resizeLabelInput(input);changed();};
  input.onblur=()=>finishLabel(input,label);
- input.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();input.blur();}};
- textLayer.append(input);
+ textLayer.append(input);resizeLabelInput(input);
  // Focus inside the same tap gesture so Android can open the keyboard.
  input.focus({preventScroll:true});
  const end=Math.min(input.value.length,Math.max(0,offset??input.value.length));
@@ -362,7 +363,7 @@ function persist(){
  queue.catch(()=>{});return queue;
 }
 async function closeEditor(){try{if(activeLabel)activeLabel.blur();await persist();await renderList();note=null;releaseURLs();$("editor").hidden=true;$("list").hidden=false;window.scrollTo(0,0);}catch{}}
-$("new").onclick=()=>{if(ready)edit()};$("search").oninput=()=>{if(ready)renderList().catch(()=>showError("メモを読み込めません。"));};
+$("new").onclick=()=>{if(!ready)return;edit();setMode("type");body.focus({preventScroll:true});body.setSelectionRange(0,0);};$("search").oninput=()=>{if(ready)renderList().catch(()=>showError("メモを読み込めません。"));};
 $("save").onclick=closeEditor;$("back").onclick=closeEditor;
 for(const event of ["visibilitychange","pagehide"]) addEventListener(event,()=>{if(note&&document.visibilityState==="hidden")void persist();},true);
 title.oninput=body.oninput=changed;

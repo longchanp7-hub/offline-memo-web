@@ -44,7 +44,7 @@
 .paper-label{font-weight:400;border:0;border-radius:0;text-align:left;background:transparent;white-space:pre-wrap}
 #text-layer.placing .paper-label{pointer-events:auto}
 #text-layer:not(.placing) .paper-label{pointer-events:none}
-.paper-label-input{background:#fff;border:0;border-bottom:1px solid #115d52;border-radius:0;min-width:0}
+.paper-label-input{resize:none;overflow:hidden;background:#fff;border:0;border-bottom:1px solid #115d52;border-radius:0;min-width:0}
 #copy-value{width:100%}
 
 /* The seven controls share a 24 px icon grid and a consistent disabled tone. */
